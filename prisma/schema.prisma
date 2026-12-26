@@ -48,6 +48,8 @@ model User {
   templates             TransactionTemplate[]
   tripGroups            TripGroup[]
   lentRecords           LentRecord[]
+  credentialVault       CredentialVault?
+  credentials           Credential[]
 }
 
 model Category {
@@ -238,4 +240,32 @@ model LentRecord {
 
   @@index([userId, status])
   @@index([userId, dueDate])
+}
+
+model CredentialVault {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String   @unique @db.ObjectId
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  salt             String   // Base64-encoded random salt for Argon2id
+  verificationData String   // Base64-encoded AES-256-GCM ciphertext of verification token
+  verificationIv   String   // Base64-encoded 12-byte IV for verificationData
+  algorithm        String   @default("argon2id-aes-256-gcm")
+  version          Int      @default(1)
+  kdfMemorySize    Int      @default(65536) // KiB (64 MiB)
+  kdfIterations    Int      @default(3)
+  kdfParallelism   Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Credential {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  encryptedData String   // Base64-encoded AES-256-GCM ciphertext of JSON credential object
+  iv            String   // Base64-encoded fresh 12-byte random IV
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
 }

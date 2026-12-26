@@ -36,6 +36,12 @@ export const MAIN_NAV_ITEMS = [
     description: "Track money lent to others and repayment due dates",
   },
   {
+    title: "Credentials",
+    href: "/credentials",
+    icon: "Lock",
+    description: "Encrypted vault for banking and account credentials",
+  },
+  {
     title: "Categories",
     href: "/categories",
     icon: "Tags",

@@ -15,7 +15,8 @@ export function proxy(request: NextRequest) {
     pathname.startsWith("/budgets") ||
     pathname.startsWith("/categories") ||
     pathname.startsWith("/recurring") ||
-    pathname.startsWith("/lending");
+    pathname.startsWith("/lending") ||
+    pathname.startsWith("/credentials");
 
   if (isDashboardRoute && !isAuthenticated) {
     const loginUrl = new URL("/login", request.url);
@@ -40,6 +41,7 @@ export const config = {
     "/categories/:path*",
     "/recurring/:path*",
     "/lending/:path*",
+    "/credentials/:path*",
     "/login",
   ],
 };

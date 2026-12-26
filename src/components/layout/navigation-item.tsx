@@ -11,6 +11,7 @@ import {
   Copy,
   Briefcase,
   HandCoins,
+  Lock,
 } from "lucide-react";
 
 import type { NavItem } from "@/constants/navigation";
@@ -25,6 +26,7 @@ const iconMap = {
   Copy,
   Briefcase,
   HandCoins,
+  Lock,
 };
 
 interface NavigationItemProps {
