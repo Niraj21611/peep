@@ -6,9 +6,11 @@ import {
   DashboardBudgetSummary,
 } from "@/lib/finance/dashboard";
 import { formatCurrency, formatDateDisplay } from "@/lib/utils";
+import type { LentRecord } from "@/types";
 import { DashboardDateFilter } from "./dashboard-date-filter";
 import { CategoryExpenseChart } from "./category-expense-chart";
 import { MonthlyComparisonChart } from "./monthly-comparison-chart";
+import { OverdueLendingNotice } from "./overdue-lending-notice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -33,6 +35,8 @@ interface DashboardViewProps {
   monthlySummary: MonthlyComparisonData[];
   highlights: DashboardHighlights;
   budgetSummary: DashboardBudgetSummary;
+  overdueLentRecords: LentRecord[];
+  todayUtc: number;
 }
 
 export function DashboardView({
@@ -43,9 +47,14 @@ export function DashboardView({
   monthlySummary,
   highlights,
   budgetSummary,
+  overdueLentRecords,
+  todayUtc,
 }: DashboardViewProps) {
   return (
     <div className="space-y-6">
+      {/* Overdue Money Lent Notice */}
+      <OverdueLendingNotice records={overdueLentRecords} todayUtc={todayUtc} />
+
       {/* Date Range Selector */}
       <DashboardDateFilter startDateStr={startDateStr} endDateStr={endDateStr} />
 

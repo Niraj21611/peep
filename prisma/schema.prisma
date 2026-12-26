@@ -29,6 +29,11 @@ enum RecurrenceFrequency {
   CUSTOM
 }
 
+enum LentStatus {
+  UNPAID
+  PAID
+}
+
 model User {
   id           String   @id @default(auto()) @map("_id") @db.ObjectId
   email        String   @unique
@@ -42,6 +47,7 @@ model User {
   recurringTransactions RecurringTransaction[]
   templates             TransactionTemplate[]
   tripGroups            TripGroup[]
+  lentRecords           LentRecord[]
 }
 
 model Category {
@@ -214,4 +220,22 @@ model TripMemberExpense {
   @@index([tripGroupId])
   @@index([memberId])
   @@index([categoryId])
+}
+
+model LentRecord {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String     @db.ObjectId
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  borrowerName String
+  amount       Float
+  lentDate     DateTime
+  dueDate      DateTime
+  status       LentStatus @default(UNPAID)
+  paidAt       DateTime?
+  notes        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
 }

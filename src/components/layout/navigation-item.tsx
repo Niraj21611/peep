@@ -10,6 +10,7 @@ import {
   Repeat,
   Copy,
   Briefcase,
+  HandCoins,
 } from "lucide-react";
 
 import type { NavItem } from "@/constants/navigation";
@@ -23,6 +24,7 @@ const iconMap = {
   Repeat,
   Copy,
   Briefcase,
+  HandCoins,
 };
 
 interface NavigationItemProps {

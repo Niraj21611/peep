@@ -30,6 +30,12 @@ export const MAIN_NAV_ITEMS = [
     description: "Group transactions by trips and track spending",
   },
   {
+    title: "Money Lent",
+    href: "/lending",
+    icon: "HandCoins",
+    description: "Track money lent to others and repayment due dates",
+  },
+  {
     title: "Categories",
     href: "/categories",
     icon: "Tags",

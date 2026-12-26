@@ -6,6 +6,8 @@ import {
   getDashboardHighlights,
   getDashboardBudgetOverview,
 } from "@/lib/finance/dashboard";
+import { getOverdueLentRecords } from "@/lib/db/lending";
+import { getTodayUtcMidnight } from "@/lib/lending";
 import { PageHeader } from "@/components/layout/page-header";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { Badge } from "@/components/ui/badge";
@@ -37,15 +39,23 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const endDateStr = formatDateForInput(endDate);
 
   const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const todayUtc = getTodayUtcMidnight(now);
 
-  const [summary, categoryExpenses, monthlySummary, highlights, budgetSummary] =
-    await Promise.all([
-      getDashboardSummary(user.id, startDate, endDate),
-      getExpensesByCategory(user.id, startDate, endDate),
-      getMonthlySummary(user.id, 12),
-      getDashboardHighlights(user.id, startDate, endDate),
-      getDashboardBudgetOverview(user.id, currentMonthKey),
-    ]);
+  const [
+    summary,
+    categoryExpenses,
+    monthlySummary,
+    highlights,
+    budgetSummary,
+    overdueLentRecords,
+  ] = await Promise.all([
+    getDashboardSummary(user.id, startDate, endDate),
+    getExpensesByCategory(user.id, startDate, endDate),
+    getMonthlySummary(user.id, 12),
+    getDashboardHighlights(user.id, startDate, endDate),
+    getDashboardBudgetOverview(user.id, currentMonthKey),
+    getOverdueLentRecords(user.id),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -66,6 +76,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         monthlySummary={monthlySummary}
         highlights={highlights}
         budgetSummary={budgetSummary}
+        overdueLentRecords={overdueLentRecords}
+        todayUtc={todayUtc}
       />
     </div>
   );
