@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { getTripGroupById } from "@/lib/db/trip-groups";
-import { getCategoriesByUserId } from "@/lib/db/categories";
+import { getCategoriesBasicByUserId } from "@/lib/db/categories";
 import { TripGroupDetail } from "@/components/trip-groups/trip-group-detail";
 import { notFound } from "next/navigation";
 
@@ -16,7 +16,7 @@ export default async function TripGroupDetailPage({
 
   const [tripGroup, categories] = await Promise.all([
     getTripGroupById(id, user.id),
-    getCategoriesByUserId(user.id, true),
+    getCategoriesBasicByUserId(user.id, true),
   ]);
 
   if (!tripGroup) {

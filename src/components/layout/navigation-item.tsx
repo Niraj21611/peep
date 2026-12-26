@@ -49,6 +49,7 @@ export function NavigationItem({
   return (
     <Link
       href={item.href}
+      prefetch={true}
       onClick={onClick}
       className={cn(
         "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group",

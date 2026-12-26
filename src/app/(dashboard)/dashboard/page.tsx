@@ -1,11 +1,5 @@
 import { requireUser } from "@/lib/auth/session";
-import {
-  getDashboardSummary,
-  getExpensesByCategory,
-  getMonthlySummary,
-  getDashboardHighlights,
-  getDashboardBudgetOverview,
-} from "@/lib/finance/dashboard";
+import { getDashboardData } from "@/lib/finance/dashboard";
 import { getOverdueLentRecords } from "@/lib/db/lending";
 import { getTodayUtcMidnight } from "@/lib/lending";
 import { PageHeader } from "@/components/layout/page-header";
@@ -41,21 +35,18 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const todayUtc = getTodayUtcMidnight(now);
 
-  const [
+  const [dashboardData, overdueLentRecords] = await Promise.all([
+    getDashboardData(user.id, startDate, endDate, currentMonthKey, 12),
+    getOverdueLentRecords(user.id),
+  ]);
+
+  const {
     summary,
     categoryExpenses,
     monthlySummary,
     highlights,
     budgetSummary,
-    overdueLentRecords,
-  ] = await Promise.all([
-    getDashboardSummary(user.id, startDate, endDate),
-    getExpensesByCategory(user.id, startDate, endDate),
-    getMonthlySummary(user.id, 12),
-    getDashboardHighlights(user.id, startDate, endDate),
-    getDashboardBudgetOverview(user.id, currentMonthKey),
-    getOverdueLentRecords(user.id),
-  ]);
+  } = dashboardData;
 
   return (
     <div className="space-y-6">

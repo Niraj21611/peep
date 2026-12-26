@@ -36,6 +36,20 @@ export async function getCategoriesByUserId(userId: string, includeInactive = tr
 }
 
 /**
+ * Lightweight category list without _count sub-aggregations (much faster on MongoDB Atlas).
+ * Use on every page except /categories where usage counts are displayed.
+ */
+export async function getCategoriesBasicByUserId(userId: string, includeInactive = true) {
+  return prisma.category.findMany({
+    where: {
+      userId,
+      ...(includeInactive ? {} : { active: true }),
+    },
+    orderBy: { name: "asc" },
+  });
+}
+
+/**
  * Get category by ID
  */
 export async function getCategoryById(id: string, userId: string) {

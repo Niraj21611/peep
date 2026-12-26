@@ -11,3 +11,18 @@ export async function getUserById(id: string) {
     where: { id },
   });
 }
+
+/**
+ * Lightweight user lookup without passwordHash for session checks.
+ */
+export async function getSafeUserById(id: string) {
+  return prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      email: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+}

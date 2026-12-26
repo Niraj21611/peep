@@ -344,3 +344,268 @@ export async function getDashboardBudgetOverview(
     overBudgetCount,
   };
 }
+
+export interface DashboardBundle {
+  summary: DashboardSummaryData;
+  categoryExpenses: CategoryExpenseBreakdown[];
+  monthlySummary: MonthlyComparisonData[];
+  highlights: DashboardHighlights;
+  budgetSummary: DashboardBudgetSummary;
+}
+
+/**
+ * Single-pass Dashboard loader that replaces ~23 separate/waterfall MongoDB calls
+ * with 3-4 parallel lightweight queries.
+ */
+export async function getDashboardData(
+  userId: string,
+  startDate: Date,
+  endDate: Date,
+  currentMonthKey: string,
+  monthsCount = 12
+): Promise<DashboardBundle> {
+  const now = new Date();
+
+  // Build month buckets for the trailing `monthsCount` months (oldest -> newest)
+  const monthBuckets: Array<{
+    month: string;
+    monthKey: string;
+    startMs: number;
+    endMs: number;
+    income: number;
+    expense: number;
+  }> = [];
+
+  for (let i = monthsCount - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - i, 1));
+    const year = d.getUTCFullYear();
+    const monthIdx = d.getUTCMonth();
+    const start = Date.UTC(year, monthIdx, 1, 0, 0, 0, 0);
+    const end = Date.UTC(year, monthIdx + 1, 0, 23, 59, 59, 999);
+    monthBuckets.push({
+      month: d.toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        month: "short",
+        year: "numeric",
+      }),
+      monthKey: `${year}-${String(monthIdx + 1).padStart(2, "0")}`,
+      startMs: start,
+      endMs: end,
+      income: 0,
+      expense: 0,
+    });
+  }
+
+  const historyStart = new Date(monthBuckets[0]!.startMs);
+  const historyEnd = new Date(monthBuckets[monthBuckets.length - 1]!.endMs);
+
+  const [yStr, mStr] = currentMonthKey.split("-");
+  const budgetYear = parseInt(yStr || "", 10) || now.getFullYear();
+  const budgetMonthIdx = (parseInt(mStr || "", 10) || now.getMonth() + 1) - 1;
+  const budgetStartMs = Date.UTC(budgetYear, budgetMonthIdx, 1, 0, 0, 0, 0);
+  const budgetEndMs = Date.UTC(budgetYear, budgetMonthIdx + 1, 0, 23, 59, 59, 999);
+
+  const rangeStartMs = startDate.getTime();
+  const rangeEndMs = endDate.getTime();
+  const rangeCoveredByHistory =
+    rangeStartMs >= historyStart.getTime() && rangeEndMs <= historyEnd.getTime();
+
+  const [categories, budgets, historyTxs, extraRangeTxs] = await Promise.all([
+    prisma.category.findMany({
+      where: { userId },
+      select: { id: true, name: true, type: true, active: true },
+    }),
+    prisma.budget.findMany({
+      where: { userId, month: currentMonthKey },
+      select: { categoryId: true, amount: true },
+    }),
+    prisma.transaction.findMany({
+      where: {
+        userId,
+        date: { gte: historyStart, lte: historyEnd },
+      },
+      select: { id: true, date: true, type: true, amount: true, categoryId: true },
+    }),
+    rangeCoveredByHistory
+      ? Promise.resolve(null)
+      : prisma.transaction.findMany({
+          where: {
+            userId,
+            date: { gte: startDate, lte: endDate },
+          },
+          select: { id: true, date: true, type: true, amount: true, categoryId: true },
+        }),
+  ]);
+
+  const categoryNameMap = new Map(categories.map((c) => [c.id, c.name]));
+  const bucketByKey = new Map(monthBuckets.map((b) => [b.monthKey, b]));
+  const budgetSpentMap = new Map<string, number>();
+
+  // Aggregate monthly summary + current-month budget spending from history query
+  for (const tx of historyTxs) {
+    const ms = tx.date.getTime();
+    const d = new Date(ms);
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    const bucket = bucketByKey.get(key);
+    if (bucket) {
+      if (tx.type === TransactionType.INCOME) {
+        bucket.income += tx.amount;
+      } else {
+        bucket.expense += tx.amount;
+      }
+    }
+
+    if (
+      tx.type === TransactionType.EXPENSE &&
+      ms >= budgetStartMs &&
+      ms <= budgetEndMs
+    ) {
+      budgetSpentMap.set(
+        tx.categoryId,
+        (budgetSpentMap.get(tx.categoryId) || 0) + tx.amount
+      );
+    }
+  }
+
+  // Aggregate selected date range metrics (summary, category breakdown, highlights)
+  const rangeSource = extraRangeTxs ?? historyTxs;
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let transactionCount = 0;
+  const catExpenseMap = new Map<string, number>();
+  let largestTx: {
+    id: string;
+    amount: number;
+    type: TransactionType;
+    categoryName: string;
+    date: Date;
+  } | null = null;
+
+  for (const tx of rangeSource) {
+    const ms = tx.date.getTime();
+    if (!extraRangeTxs && (ms < rangeStartMs || ms > rangeEndMs)) continue;
+
+    transactionCount += 1;
+    if (tx.type === TransactionType.INCOME) {
+      totalIncome += tx.amount;
+    } else {
+      totalExpense += tx.amount;
+      catExpenseMap.set(
+        tx.categoryId,
+        (catExpenseMap.get(tx.categoryId) || 0) + tx.amount
+      );
+    }
+
+    if (!largestTx || tx.amount > largestTx.amount) {
+      largestTx = {
+        id: tx.id,
+        amount: roundMoney(tx.amount),
+        type: tx.type,
+        categoryName: categoryNameMap.get(tx.categoryId) || "Uncategorized",
+        date: tx.date,
+      };
+    }
+  }
+
+  totalIncome = roundMoney(totalIncome);
+  totalExpense = roundMoney(totalExpense);
+  const netSavings = roundMoney(totalIncome - totalExpense);
+  const savingsRate =
+    totalIncome > 0
+      ? Math.max(0, Math.round((netSavings / totalIncome) * 1000) / 10)
+      : 0;
+
+  const categoryExpenses: CategoryExpenseBreakdown[] = Array.from(
+    catExpenseMap.entries()
+  )
+    .map(([categoryId, rawAmount]) => {
+      const amount = roundMoney(rawAmount);
+      return {
+        categoryId,
+        name: categoryNameMap.get(categoryId) || "Uncategorized",
+        amount,
+        percentage:
+          totalExpense > 0
+            ? Math.round((amount / totalExpense) * 1000) / 10
+            : 0,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+
+  const highestSpendingCategory =
+    categoryExpenses.length > 0
+      ? {
+          name: categoryExpenses[0]!.name,
+          amount: categoryExpenses[0]!.amount,
+        }
+      : null;
+
+  const monthlySummary: MonthlyComparisonData[] = monthBuckets.map((b) => {
+    const income = roundMoney(b.income);
+    const expense = roundMoney(b.expense);
+    return {
+      month: b.month,
+      monthKey: b.monthKey,
+      income,
+      expense,
+      net: roundMoney(income - expense),
+    };
+  });
+
+  // Compute current-month budget overview
+  const budgetMap = new Map(
+    budgets.map((b) => [b.categoryId, roundMoney(b.amount)])
+  );
+  let rawTotalBudget = 0;
+  let rawTotalSpent = 0;
+  let overBudgetCount = 0;
+
+  for (const cat of categories) {
+    if (
+      !cat.active ||
+      (cat.type !== CategoryType.EXPENSE && cat.type !== CategoryType.BOTH)
+    ) {
+      continue;
+    }
+    const bAmt = budgetMap.get(cat.id) || 0;
+    const sAmt = roundMoney(budgetSpentMap.get(cat.id) || 0);
+    rawTotalBudget += bAmt;
+    rawTotalSpent += sAmt;
+    if (bAmt > 0 && sAmt > bAmt) {
+      overBudgetCount += 1;
+    }
+  }
+
+  const bTotalBudget = roundMoney(rawTotalBudget);
+  const bTotalSpent = roundMoney(rawTotalSpent);
+  const bTotalRemaining = roundMoney(bTotalBudget - bTotalSpent);
+  const bPercentUsed =
+    bTotalBudget > 0
+      ? Math.round((bTotalSpent / bTotalBudget) * 1000) / 10
+      : 0;
+
+  return {
+    summary: {
+      totalIncome,
+      totalExpense,
+      netSavings,
+      savingsRate,
+      transactionCount,
+    },
+    categoryExpenses,
+    monthlySummary,
+    highlights: {
+      highestSpendingCategory,
+      largestTransaction: largestTx,
+    },
+    budgetSummary: {
+      month: currentMonthKey,
+      totalBudget: bTotalBudget,
+      totalSpent: bTotalSpent,
+      totalRemaining: bTotalRemaining,
+      percentUsed: bPercentUsed,
+      status: getBudgetStatus(bTotalBudget, bPercentUsed),
+      overBudgetCount,
+    },
+  };
+}

@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { getRecurringTransactionsByUserId } from "@/lib/db/recurring";
-import { getCategoriesByUserId } from "@/lib/db/categories";
+import { getCategoriesBasicByUserId } from "@/lib/db/categories";
 import { PageHeader } from "@/components/layout/page-header";
 import { RecurringList } from "@/components/recurring/recurring-list";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ export default async function RecurringPage() {
 
   const [rules, categories] = await Promise.all([
     getRecurringTransactionsByUserId(user.id, false),
-    getCategoriesByUserId(user.id, true),
+    getCategoriesBasicByUserId(user.id, true),
   ]);
 
   return (

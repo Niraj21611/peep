@@ -1,12 +1,21 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE_SESSION_NAME } from "@/constants";
-import { getUserById } from "@/lib/db/user";
+import { getSafeUserById } from "@/lib/db/user";
 import { User } from "@prisma/client";
 import { createToken, verifyToken, SESSION_DURATION } from "./token";
 
 export type SafeUser = Omit<User, "passwordHash">;
+
+const getCachedSafeUser = unstable_cache(
+  async (userId: string): Promise<SafeUser | null> => {
+    return getSafeUserById(userId);
+  },
+  ["safe-user-by-id"],
+  { revalidate: 60 }
+);
 
 export { createToken, verifyToken };
 
@@ -51,11 +60,9 @@ const cookieStore = await cookies();  const token = cookieStore.get(COOKIE_SESSI
   const payload = verifyToken(token);
   if (!payload) return null;
 
-  const user = await getUserById(payload.userId);
-  if (!user) return null;
+  const safeUser = await getCachedSafeUser(payload.userId);
+  if (!safeUser) return null;
 
-  // Sanitize passwordHash before returning to application code
-  const { passwordHash: _, ...safeUser } = user;
   return safeUser;
 });
 

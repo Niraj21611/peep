@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { getTransactionsByUserId } from "@/lib/db/transactions";
-import { getCategoriesByUserId } from "@/lib/db/categories";
+import { getCategoriesBasicByUserId } from "@/lib/db/categories";
 import { getTripGroupsListByUserId } from "@/lib/db/trip-groups";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { TransactionType } from "@prisma/client";
@@ -82,7 +82,7 @@ export default async function TransactionsPage({ searchParams }: TransactionsPag
       sortBy,
       sortOrder,
     }),
-    getCategoriesByUserId(user.id, true),
+    getCategoriesBasicByUserId(user.id, true),
     getTripGroupsListByUserId(user.id),
   ]);
 
